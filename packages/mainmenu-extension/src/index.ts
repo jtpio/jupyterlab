@@ -349,15 +349,25 @@ const menuBarPlugin: JupyterFrontEndPlugin<void> = {
     const trans = translator.load('jupyterlab');
     const settings = registry ? await registry.load(MENU_BAR_PLUGIN_ID) : null;
 
+    // Whether the command replaced the automatic mode, to put it back.
+    let restoreAuto = false;
+
     commands.addCommand(CommandIDs.toggleCollapsed, {
       label: trans.__('Collapse Main Menu'),
       caption: trans.__('Collapse the main menu into a single menu button'),
       isToggled: () => menu.collapsed,
       execute: () => {
-        // Leave the automatic mode, if enabled, for the opposite of what is shown.
-        const mode = menu.collapsed ? 'never' : 'always';
-        menu.collapseMode = mode;
-        return settings?.set('collapse', mode);
+        const collapsed = !menu.collapsed;
+        const replaced = menu.collapseMode;
+        if (restoreAuto) {
+          menu.collapseMode = 'auto';
+        }
+        // The automatic mode may not give the requested state.
+        if (menu.collapsed !== collapsed) {
+          menu.collapseMode = collapsed ? 'always' : 'never';
+        }
+        restoreAuto = replaced === 'auto';
+        return settings?.set('collapse', menu.collapseMode);
       },
       describedBy: {
         args: {
@@ -372,8 +382,12 @@ const menuBarPlugin: JupyterFrontEndPlugin<void> = {
 
     if (settings) {
       const onSettingsChanged = (settings: ISettingRegistry.ISettings) => {
-        menu.collapseMode = settings.get('collapse')
+        const mode = settings.get('collapse')
           .composite as MainMenu.CollapseMode;
+        if (mode !== menu.collapseMode) {
+          restoreAuto = false;
+          menu.collapseMode = mode;
+        }
       };
       onSettingsChanged(settings);
       settings.changed.connect(onSettingsChanged);
