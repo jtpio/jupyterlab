@@ -229,6 +229,25 @@ test.describe('Automatically collapsed main menu', () => {
       page.getByRole('menuitem', { name: 'Main Menu', exact: true })
     ).toBeHidden();
   });
+
+  test('Keep the automatic mode after collapsing and expanding the main menu', async ({
+    page
+  }) => {
+    await page.menu.clickMenuItem('View>Appearance>Collapse Main Menu');
+    await expect(page.locator('#jp-MainMenu')).toBeHidden();
+
+    await page.menu.clickMenuItem(
+      'Main Menu>View>Appearance>Collapse Main Menu'
+    );
+    await expect(page.locator('#jp-MainMenu')).toBeVisible();
+
+    await page.setViewportSize({ width: 400, height: 768 });
+
+    await expect(page.locator('#jp-MainMenu')).toBeHidden();
+    await expect(
+      page.getByRole('menuitem', { name: 'Main Menu', exact: true })
+    ).toBeVisible();
+  });
 });
 
 test.describe('Automatically collapsed main menu with top bar items', () => {
