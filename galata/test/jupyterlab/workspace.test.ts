@@ -7,6 +7,7 @@ import * as path from 'path';
 
 const nbFile = 'simple_notebook.ipynb';
 const mdFile = 'simple.md';
+const vegaFile = 'plot.json';
 
 test.use({
   autoGoto: false,
@@ -30,12 +31,25 @@ test.describe('Workspace', () => {
       path.resolve(__dirname, `./notebooks/${mdFile}`),
       `${tmpPath}/${mdFile}`
     );
+    await contents.uploadContent(
+      JSON.stringify({
+        data: { values: [{ x: 1 }] },
+        mark: 'point',
+        encoding: { x: { field: 'x', type: 'quantitative' } }
+      }),
+      'text',
+      `${tmpPath}/${vegaFile}`
+    );
   });
 
   test('should reset the workspace', async ({ page, tmpPath }) => {
-    await page.goto();
+    // Tests in other workers add and remove items in the root folder, so a
+    // double click in its listing can open the wrong item.
+    await page.goto(`tree/${tmpPath}/${nbFile}`);
 
-    await page.notebook.openByPath(`${tmpPath}/${nbFile}`);
+    await expect(
+      page.locator('[role="main"] >> text=Test Notebook¶').first()
+    ).toBeVisible();
 
     await page.goto('?reset');
 
@@ -52,6 +66,125 @@ test.describe('Workspace', () => {
     await expect(
       page.locator('[role="main"] >> text=Title').first()
     ).toBeVisible();
+  });
+
+  test('should open a file from `tree` url with `open-with` query', async ({
+    page,
+    tmpPath
+  }) => {
+    await page.goto(`tree/${tmpPath}/${nbFile}?open-with=txt`);
+
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MainAreaWidget .jp-FileEditor')
+    ).toHaveCount(1);
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MainAreaWidget .jp-Notebook')
+    ).toHaveCount(0);
+  });
+
+  test('should open a file from `tree` url with JSON viewer query', async ({
+    page,
+    tmpPath
+  }) => {
+    await page.goto(`tree/${tmpPath}/${nbFile}?open-with=json`);
+
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MainAreaWidget .jp-RenderedJSON')
+    ).toHaveCount(1);
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MainAreaWidget .jp-FileEditor')
+    ).toHaveCount(0);
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MainAreaWidget .jp-Notebook')
+    ).toHaveCount(0);
+  });
+
+  for (const fileType of ['vega-lite3', 'vega-lite4']) {
+    test(`should open a file from \`tree\` url with ${fileType} query`, async ({
+      page,
+      tmpPath
+    }) => {
+      await page.goto(`tree/${tmpPath}/${vegaFile}?open-with=${fileType}`);
+
+      await expect(
+        page.locator('#jp-main-dock-panel .jp-RenderedVegaLite .vega-embed')
+      ).toBeVisible();
+    });
+  }
+
+  test('should preserve a file type alias sharing another type extension', async ({
+    page,
+    tmpPath
+  }) => {
+    await page.goto();
+
+    await page.evaluate(async path => {
+      const { commands, docRegistry } = window.jupyterapp;
+      const registration = docRegistry.addFileType(
+        { name: 'notebook-json', extensions: ['.ipynb'] },
+        ['JSON']
+      );
+      try {
+        await commands.execute('filebrowser:open-path', {
+          path,
+          factory: 'notebook-json'
+        });
+      } finally {
+        registration.dispose();
+      }
+    }, `${tmpPath}/${nbFile}`);
+
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-RenderedJSON')
+    ).toBeVisible();
+  });
+
+  test('should open the default viewer for an unknown `open-with` value', async ({
+    page,
+    tmpPath
+  }) => {
+    await page.goto(`tree/${tmpPath}/${nbFile}?open-with=unknown-viewer`);
+
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MainAreaWidget .jp-Notebook')
+    ).toHaveCount(1);
+  });
+
+  test('should decode `+` as a space in the `open-with` value', async ({
+    page,
+    tmpPath
+  }) => {
+    await page.goto(`tree/${tmpPath}/${mdFile}?open-with=Markdown+Preview`);
+
+    await expect(
+      page.locator('#jp-main-dock-panel .jp-MarkdownViewer')
+    ).toHaveCount(1);
+  });
+
+  test('should decode `+` in the `open-with` value in a second tab', async ({
+    baseURL,
+    page,
+    tmpPath
+  }) => {
+    // The first tab holds the default workspace, so the second tab is
+    // redirected to an `auto-` workspace. That redirect rewrites the query.
+    await page.goto();
+    const second = await page.context().newPage();
+    await second.goto(
+      `${baseURL}/lab/tree/${tmpPath}/${mdFile}?open-with=Markdown+Preview`
+    );
+    await second.waitForURL(/\/lab\/workspaces\/auto-/);
+    // The URL changes before the page reloads, so wait for the reloaded page
+    // to open the file rather than for the splash screen of the first one.
+    await second
+      .locator('#jp-main-dock-panel .jp-MainAreaWidget')
+      .first()
+      .waitFor();
+
+    await expect(
+      second.locator('#jp-main-dock-panel .jp-MarkdownViewer')
+    ).toHaveCount(1);
+    await second.close();
   });
 
   test('should open a file from `tree` url if workspace is not empty', async ({
@@ -327,11 +460,8 @@ test.describe('Workspace in doc mode', () => {
   test('should restore workspace when switching back to lab mode', async ({
     baseURL,
     page,
-    tmpPath,
-    browserName
+    tmpPath
   }) => {
-    test.skip(browserName === 'firefox', 'Flaky on Firefox');
-
     // Open the browser in doc mode.
     // This should not change the saved workspace's main area information,
     // the document opened from URL should not be saved in workspace.

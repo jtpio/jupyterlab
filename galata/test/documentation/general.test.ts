@@ -118,6 +118,13 @@ test.describe('General', () => {
     await page.mouse.move(viewerBBox.x + 0.5 * viewerBBox.width, 600);
     await page.mouse.up();
 
+    // The file browser selects lorenz.py only after refreshing its listing.
+    await expect(
+      page.locator(
+        '.jp-DirListing-item.jp-mod-selected .jp-DirListing-itemText'
+      )
+    ).toHaveText('lorenz.py');
+
     expect(await page.screenshot()).toMatchSnapshot('jupyterlab.png');
   });
 
@@ -635,9 +642,11 @@ test.describe('General', () => {
     await page.keyboard.type(`clear && cat ${tmpPath}/${fileName}`);
     await page.keyboard.press('Enter');
 
-    // Wait for command answer
-    // eslint-disable-next-line playwright/no-wait-for-timeout
-    await page.waitForTimeout(200);
+    // The screenshot shows the end of the fixture and the prompt after it.
+    await expect(page.locator('.jp-Terminal-body')).toContainText(
+      '6 directories, 27 files $',
+      { useInnerText: true }
+    );
 
     // Starting the kernel updates the outdated kernel metadata of Data.ipynb.
     await expect(page.activity.getTabLocator('Data.ipynb')).toHaveClass(
@@ -738,6 +747,51 @@ test.describe('General', () => {
     expect(
       await page.locator('#modal-command-palette').screenshot()
     ).toMatchSnapshot('command_palette.png');
+  });
+
+  test('Command Palette Recently Used', async ({ page }) => {
+    await page.goto();
+
+    const palette = page.locator('#modal-command-palette');
+    const input = palette.locator('.lm-CommandPalette-input');
+    const items = palette
+      .locator('.lm-CommandPalette-item')
+      .filter({ visible: true });
+
+    // Only the commands run from the palette are recorded.
+    for (const label of [
+      'Show Status Bar',
+      'Show Log Console',
+      'Settings Editor'
+    ]) {
+      await page.keyboard.press('Control+Shift+C');
+      await input.fill(label);
+      await expect(items.first()).toContainText(label);
+      await input.press('Enter');
+      await expect(palette).toBeHidden();
+    }
+
+    // The Settings Editor opens late and its focus would close the palette.
+    await expect(page.activity.getTabLocator(/^Settings$/)).toBeVisible();
+
+    await page.keyboard.press('Control+Shift+C');
+    await expect(palette.locator('.jp-CommandPalette-recentBadge')).toHaveCount(
+      3
+    );
+
+    // Crop below the recent commands, keeping two other commands.
+    const paletteBox = (await palette.boundingBox())!;
+    const lastBox = (await items.nth(4).boundingBox())!;
+    expect(
+      await page.screenshot({
+        clip: {
+          x: paletteBox.x,
+          y: paletteBox.y,
+          width: paletteBox.width,
+          height: lastBox.y + lastBox.height - paletteBox.y
+        }
+      })
+    ).toMatchSnapshot('command_palette_recently_used.png');
   });
 
   test('Keyboard Shortcuts Help', async ({ page, tmpPath }) => {
