@@ -34,7 +34,8 @@
         { "const": "always", "title": "Always" },
         { "const": "auto", "title": "Automatically" }
       ],
-      "default": "never"
+      "default": "never",
+      "tags": ["accessibility"]
     }
   },
   "additionalProperties": false,
