@@ -58,7 +58,7 @@ import type { ISignal } from '@lumino/signaling';
 import { Signal } from '@lumino/signaling';
 import { Widget } from '@lumino/widgets';
 import * as React from 'react';
-import { recentsManagerPlugin } from './recents';
+import { recentsCommandsPlugin, recentsManagerPlugin } from './recents';
 
 /**
  * The command IDs used by the document manager plugin.
@@ -633,6 +633,7 @@ const plugins: JupyterFrontEndPlugin<any>[] = [
   openBrowserTabPlugin,
   openerPlugin,
   recentsManagerPlugin,
+  recentsCommandsPlugin,
   dialogsPlugin
 ];
 export default plugins;

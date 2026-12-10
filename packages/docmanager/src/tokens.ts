@@ -451,6 +451,16 @@ export interface IRecentsManager extends IDisposable {
    * Remove the document from recents list.
    */
   removeRecent(document: RecentDocument, event: 'opened' | 'closed'): void;
+
+  /**
+   * Maximal number of recent items to list.
+   */
+  maximalRecentsLength?: number;
+
+  /**
+   * Clear the recently opened and closed documents.
+   */
+  clearRecents?(): void;
 }
 
 /**

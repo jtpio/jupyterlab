@@ -89,6 +89,7 @@
   "@jupyterlab/docmanager-extension:path-status": "Adds a file path indicator in the status bar.",
   "@jupyterlab/docmanager-extension:plugin": "Adds commands and settings to the document manager.",
   "@jupyterlab/docmanager-extension:recents": "Provides a manager of recently opened and closed documents.",
+  "@jupyterlab/docmanager-extension:recents-commands": "Adds the command to clear the recent documents, and applies the maximal number of recent documents from the settings.",
   "@jupyterlab/docmanager-extension:saving-status": "Adds a saving status indicator.",
   "@jupyterlab/documentsearch-extension:labShellWidgetListener": "Active search on valid document",
   "@jupyterlab/documentsearch-extension:plugin": "Provides the document search registry.",

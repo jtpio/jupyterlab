@@ -21,6 +21,8 @@ namespace CommandIDs {
 
 namespace PluginIDs {
   export const recentsManager = '@jupyterlab/docmanager-extension:recents';
+  export const recentsCommands =
+    '@jupyterlab/docmanager-extension:recents-commands';
   export const reopenClosed =
     '@jupyterlab/docmanager-extension:reopen-recently-closed';
   export const mainPlugin = '@jupyterlab/docmanager-extension:plugin';
@@ -31,29 +33,44 @@ export const recentsManagerPlugin: JupyterFrontEndPlugin<IRecentsManager> = {
   description: 'Provides a manager of recently opened and closed documents.',
   autoStart: true,
   requires: [IStateDB],
-  optional: [ISettingRegistry, ITranslator],
   provides: IRecentsManager,
+  activate: (app: JupyterFrontEnd, stateDB: IStateDB): IRecentsManager => {
+    return new RecentsManager({
+      stateDB: stateDB,
+      contents: app.serviceManager.contents
+    });
+  }
+};
+
+/**
+ * The command and the setting of the recent documents.
+ *
+ * They are in a separate plugin, so that they also work with another
+ * provider of the recents manager.
+ */
+export const recentsCommandsPlugin: JupyterFrontEndPlugin<void> = {
+  id: PluginIDs.recentsCommands,
+  description:
+    'Adds the command to clear the recent documents, and applies the maximal number of recent documents from the settings.',
+  autoStart: true,
+  optional: [IRecentsManager, ISettingRegistry, ITranslator],
   activate: (
     app: JupyterFrontEnd,
-    stateDB: IStateDB,
+    recentsManager: IRecentsManager | null,
     settingRegistry: ISettingRegistry | null,
     translator: ITranslator | null
-  ): IRecentsManager => {
-    const { serviceManager } = app;
+  ): void => {
+    if (!recentsManager) {
+      return;
+    }
     const trans = (translator ?? nullTranslator).load('jupyterlab');
-
-    // Create the manager
-    const recentsManager = new RecentsManager({
-      stateDB: stateDB,
-      contents: serviceManager.contents
-    });
 
     const updateSettings = (settings: ISettingRegistry.ISettings) => {
       recentsManager.maximalRecentsLength = settings.get('maxNumberRecents')
         .composite as number;
     };
 
-    if (settingRegistry) {
+    if (settingRegistry && 'maximalRecentsLength' in recentsManager) {
       void Promise.all([
         app.restored,
         settingRegistry.load(PluginIDs.mainPlugin)
@@ -63,9 +80,25 @@ export const recentsManagerPlugin: JupyterFrontEndPlugin<IRecentsManager> = {
       });
     }
 
+    // Another provider of the recents manager can add its own command.
+    if (app.commands.hasCommand(CommandIDs.clearRecents)) {
+      return;
+    }
     app.commands.addCommand(CommandIDs.clearRecents, {
       execute: () => {
-        recentsManager.clearRecents();
+        if (recentsManager.clearRecents) {
+          recentsManager.clearRecents();
+          return;
+        }
+        for (const event of ['opened', 'closed'] as const) {
+          const recents =
+            event === 'opened'
+              ? recentsManager.recentlyOpened
+              : recentsManager.recentlyClosed;
+          for (const recent of recents) {
+            recentsManager.removeRecent(recent, event);
+          }
+        }
       },
       isEnabled: () =>
         recentsManager.recentlyOpened.length != 0 ||
@@ -79,7 +112,5 @@ export const recentsManagerPlugin: JupyterFrontEndPlugin<IRecentsManager> = {
         }
       }
     });
-
-    return recentsManager;
   }
 };
