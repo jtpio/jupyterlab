@@ -475,4 +475,9 @@ export type RecentDocument = {
    * The factory that was used when the document was most recently opened or closed.
    */
   factory?: string;
+  /**
+   * The time at which the document was most recently opened or closed, in
+   * milliseconds since the epoch.
+   */
+  timestamp?: number;
 };
