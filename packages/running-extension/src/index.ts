@@ -37,6 +37,8 @@ import { addKernelRunningSessionManager } from './kernels';
 import { addOpenTabsSessionManager } from './opentabs';
 import { addRecentlyClosedSessionManager } from './recents';
 
+export { addRecentsSessionManager } from './recents';
+
 /**
  * The command IDs used by the running plugin.
  */
