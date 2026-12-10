@@ -301,7 +301,7 @@ export class RecentsManager implements IRecentsManager {
       try {
         await this._saveChanges();
       } catch (e) {
-        console.log('Saving recents failed', e);
+        console.warn('Saving recents failed', e);
       }
     });
     return this._saveQueue;

@@ -101,7 +101,7 @@ export function addRecentsSessionManager(
     }
     detail() {
       const { timestamp } = this._recent;
-      if (!showTime || !timestamp) {
+      if (!showTime || timestamp === undefined) {
         return '';
       }
       return Time.formatHuman(new Date(timestamp), 'short');
