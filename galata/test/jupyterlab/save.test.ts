@@ -88,19 +88,22 @@ for (const type of ['Text', 'Notebook', 'Markdown']) {
 }
 
 /**
- * Get the text of a file, or the cell sources of a notebook, from the server.
+ * Wait for the next save of a file, and get what the server receives: the text
+ * of a file, or the cell sources of a notebook.
  */
-async function getSavedText(
+async function waitForSave(
   page: IJupyterLabPageFixture,
   path: string
 ): Promise<string | string[]> {
-  return page.evaluate(async path => {
-    const { contents } = window.jupyterapp.serviceManager;
-    const { content } = await contents.get(path);
-    return typeof content === 'string'
-      ? content
-      : content.cells.map(cell => cell.source);
-  }, path);
+  const response = await page.waitForResponse(
+    response =>
+      response.request().method() === 'PUT' &&
+      new URL(response.url()).pathname.endsWith(`/api/contents/${path}`)
+  );
+  const { content } = response.request().postDataJSON();
+  return typeof content === 'string'
+    ? content
+    : content.cells.map(cell => cell.source);
 }
 
 test.describe('Trim trailing whitespace on save', () => {
@@ -131,20 +134,14 @@ test.describe('Trim trailing whitespace on save', () => {
     await page.notebook.enterCellEditingMode(2);
     await page.keyboard.press('Control+End');
     await page.keyboard.type('  ');
-    await page.notebook.save();
-    expect(await getSavedText(page, path)).toEqual([
-      'a = 1',
-      'line  ',
-      'b = 2  '
-    ]);
+    let saved = waitForSave(page, path);
+    await page.keyboard.press('Control+s');
+    expect(await saved).toEqual(['a = 1', 'line  ', 'b = 2  ']);
 
-    await page.notebook.leaveCellEditingMode(2);
-    await page.notebook.save();
-    expect(await getSavedText(page, path)).toEqual([
-      'a = 1',
-      'line  ',
-      'b = 2'
-    ]);
+    // The menu takes the focus from the cell editor.
+    saved = waitForSave(page, path);
+    await page.menu.clickMenuItem('File>Save Notebook');
+    expect(await saved).toEqual(['a = 1', 'line  ', 'b = 2']);
   });
 
   test('should trim a text file', async ({ page, tmpPath }) => {
@@ -154,20 +151,17 @@ test.describe('Trim trailing whitespace on save', () => {
     await page.filebrowser.open(name);
 
     // Leave the cursor after trailing whitespace.
-    const editor = page.locator('.jp-FileEditor .cm-content');
-    await editor.click();
+    await page.locator('.jp-FileEditor .cm-content').click();
     await page.keyboard.press('Control+End');
     await page.keyboard.type('c = 3  ');
-    await page.evaluate(() =>
-      window.jupyterapp.commands.execute('docmanager:save')
-    );
-    expect(await getSavedText(page, path)).toBe('a = 1\nb = 2\nc = 3  ');
+    let saved = waitForSave(page, path);
+    await page.keyboard.press('Control+s');
+    expect(await saved).toBe('a = 1\nb = 2\nc = 3  ');
 
-    await editor.blur();
-    await page.evaluate(() =>
-      window.jupyterapp.commands.execute('docmanager:save')
-    );
-    expect(await getSavedText(page, path)).toBe('a = 1\nb = 2\nc = 3');
+    // The menu takes the focus from the editor.
+    saved = waitForSave(page, path);
+    await page.menu.clickMenuItem('File>Save Python File');
+    expect(await saved).toBe('a = 1\nb = 2\nc = 3');
   });
 
   test('should not trim a Markdown file', async ({ page, tmpPath }) => {
@@ -179,9 +173,8 @@ test.describe('Trim trailing whitespace on save', () => {
     await page.locator('.jp-FileEditor .cm-content').click();
     await page.keyboard.press('Control+End');
     await page.keyboard.type('!');
-    await page.evaluate(() =>
-      window.jupyterapp.commands.execute('docmanager:save')
-    );
-    expect(await getSavedText(page, path)).toBe('line  \nbreak!');
+    const saved = waitForSave(page, path);
+    await page.keyboard.press('Control+s');
+    expect(await saved).toBe('line  \nbreak!');
   });
 });
