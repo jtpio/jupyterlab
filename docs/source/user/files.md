@@ -178,6 +178,22 @@ You can configure this behavior in the **Settings Editor**:
 :class: jp-screenshot
 ```
 
+(trim-trailing-whitespace)=
+
+## Trimming Trailing Whitespace
+
+JupyterLab can remove the spaces and tabs at the end of the lines each time it
+saves a document, autosave included. To turn this on, check "Trim trailing
+whitespace on save" in the **Settings Editor**:
+
+- In **Notebook**, for the code cells of notebooks. Markdown and raw cells are
+  not changed.
+- In **Text Editor**, for text files. Markdown files are not changed, because
+  two trailing spaces make a line break in Markdown.
+
+While you type, the whitespace before the cursor is kept, so that a save does
+not move the cursor. A later save removes it, once the cursor is somewhere else.
+
 ## Uploading and Downloading
 
 (file-upload)=

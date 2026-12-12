@@ -203,6 +203,12 @@
       "type": "boolean",
       "default": true
     },
+    "trimTrailingWhitespaceOnSave": {
+      "title": "Trim trailing whitespace on save",
+      "description": "Whether to remove the spaces and tabs at the end of the lines when a file is saved. The whitespace before the cursor is kept. Markdown files are not changed, because two trailing spaces make a line break.",
+      "type": "boolean",
+      "default": false
+    },
     "toolbar": {
       "title": "Text editor toolbar items",
       "description": "Note: To disable a toolbar item,\ncopy it to User Preferences and add the\n\"disabled\" key. Toolbar description:",

@@ -10,8 +10,9 @@ import type {
 } from '@jupyterlab/apputils';
 
 import { Clipboard, MainAreaWidget } from '@jupyterlab/apputils';
-import type { CodeEditor, IEditorServices } from '@jupyterlab/codeeditor';
+import type { IEditorServices } from '@jupyterlab/codeeditor';
 import {
+  CodeEditor,
   CodeViewerWidget,
   IEditorMimeTypeService
 } from '@jupyterlab/codeeditor';
@@ -23,7 +24,10 @@ import type {
 import type { ICompletionProviderManager } from '@jupyterlab/completer';
 import type { IConsoleTracker } from '@jupyterlab/console';
 import { MarkdownCodeBlocks, PathExt } from '@jupyterlab/coreutils';
-import type { IDocumentWidget } from '@jupyterlab/docregistry';
+import type {
+  DocumentRegistry,
+  IDocumentWidget
+} from '@jupyterlab/docregistry';
 import type { IDefaultFileBrowser } from '@jupyterlab/filebrowser';
 import type { FileEditor, IEditorTracker } from '@jupyterlab/fileeditor';
 import type { ILauncher } from '@jupyterlab/launcher';
@@ -133,6 +137,7 @@ export const FACTORY = 'Editor';
 export namespace Commands {
   let config: Record<string, any> = {};
   let scrollPastEnd = true;
+  let trimTrailingWhitespaceOnSave = false;
 
   /**
    * Accessor function that returns the createConsole function for use by Create Console commands
@@ -178,6 +183,8 @@ export namespace Commands {
     config =
       (settings.get('editorConfig').composite as Record<string, any>) ?? {};
     scrollPastEnd = settings.get('scrollPastEnd').composite as boolean;
+    trimTrailingWhitespaceOnSave = settings.get('trimTrailingWhitespaceOnSave')
+      .composite as boolean;
 
     // Trigger a refresh of the rendered commands
     commands.notifyCommandChanged(CommandIDs.lineNumbers);
@@ -210,6 +217,33 @@ export namespace Commands {
     const editor = widget.editor;
     editor.setOptions({ ...config, scrollPastEnd });
     widget.toggleClass('jp-mod-scrollPastEnd', scrollPastEnd);
+  }
+
+  /**
+   * Trim a file before it is saved, when the setting asks for it.
+   * Two trailing spaces make a line break in Markdown, so Markdown files are
+   * not changed.
+   */
+  export function trimTrailingWhitespace(
+    tracker: WidgetTracker<IDocumentWidget<FileEditor>>,
+    context: DocumentRegistry.Context
+  ): void {
+    if (
+      !trimTrailingWhitespaceOnSave ||
+      PathExt.extname(context.path) === '.md'
+    ) {
+      return;
+    }
+    // Of the views of the file, only the current one can have the focus.
+    const current = tracker.currentWidget;
+    const widget =
+      current?.context === context
+        ? current
+        : tracker.find(widget => widget.context === context);
+    if (widget) {
+      const { model, editor } = widget.content;
+      CodeEditor.trimTrailingWhitespace(model.sharedModel, editor);
+    }
   }
 
   /**

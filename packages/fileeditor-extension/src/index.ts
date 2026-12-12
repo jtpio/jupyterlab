@@ -517,9 +517,21 @@ function activate(
     Commands.updateWidget(widget.content);
   });
 
+  const onSaveState = (
+    context: DocumentRegistry.Context,
+    state: DocumentRegistry.SaveState
+  ): void => {
+    if (state === 'started') {
+      Commands.trimTrailingWhitespace(tracker, context);
+    }
+  };
+
   // Handle the settings of new widgets.
   tracker.widgetAdded.connect((sender, widget) => {
     Commands.updateWidget(widget.content);
+    // The views of a file share its context: the signal connects
+    // `onSaveState` to it only once.
+    widget.context.saveState.connect(onSaveState);
   });
 
   Commands.addCommands(

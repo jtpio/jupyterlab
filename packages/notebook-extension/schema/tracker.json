@@ -843,6 +843,12 @@
       "type": "boolean",
       "default": false
     },
+    "trimTrailingWhitespaceOnSave": {
+      "title": "Trim trailing whitespace on save",
+      "description": "Whether to remove the spaces and tabs at the end of the lines of code cells when a notebook is saved. The whitespace before the cursor is kept. Markdown and raw cells are not changed.",
+      "type": "boolean",
+      "default": false
+    },
     "kernelStatus": {
       "title": "Kernel status icon configuration",
       "description": "Defines the position and components of execution progress indicator.",

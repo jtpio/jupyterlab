@@ -38,8 +38,11 @@ import {
 import type { IMapChange } from '@jupyter/ydoc';
 import type { Cell, CodeCell, ICellModel } from '@jupyterlab/cells';
 import { MarkdownCell } from '@jupyterlab/cells';
-import type { CodeEditor } from '@jupyterlab/codeeditor';
-import { IEditorServices, IPositionModel } from '@jupyterlab/codeeditor';
+import {
+  CodeEditor,
+  IEditorServices,
+  IPositionModel
+} from '@jupyterlab/codeeditor';
 import type { IChangedArgs } from '@jupyterlab/coreutils';
 import {
   compareVersions,
@@ -74,7 +77,7 @@ import {
 import { IMainMenu } from '@jupyterlab/mainmenu';
 import { IMetadataFormProvider } from '@jupyterlab/metadataform';
 import type * as nbformat from '@jupyterlab/nbformat';
-import type { Notebook } from '@jupyterlab/notebook';
+import type { INotebookModel, Notebook } from '@jupyterlab/notebook';
 import {
   CellCounterStatus,
   CommandEditStatus,
@@ -2497,6 +2500,31 @@ function activateNotebookHandler(
 
   const ft = app.docRegistry.getFileType('notebook');
 
+  let trimTrailingWhitespaceOnSave = false;
+
+  /**
+   * Trim the code cells of a notebook before it is saved.
+   */
+  const onSaveState = (
+    context: DocumentRegistry.IContext<INotebookModel>,
+    state: DocumentRegistry.SaveState
+  ): void => {
+    if (state !== 'started' || !trimTrailingWhitespaceOnSave) {
+      return;
+    }
+    // Of the views of the notebook, only the current one can have the focus.
+    const current = tracker.currentWidget;
+    const panel =
+      current?.context === context
+        ? current
+        : tracker.find(widget => widget.context === context);
+    for (const cell of panel?.content.widgets ?? []) {
+      if (cell.model.type === 'code' && !cell.readOnly) {
+        CodeEditor.trimTrailingWhitespace(cell.model.sharedModel, cell.editor);
+      }
+    }
+  };
+
   function applyNotebookViewOnlyUI(
     panel: NotebookPanel,
     viewOnly: boolean
@@ -2535,6 +2563,10 @@ function activateNotebookHandler(
     }, widget);
     // Add the notebook panel to the tracker.
     void tracker.add(widget);
+
+    // The views of a notebook share its context: the signal connects
+    // `onSaveState` to it only once.
+    widget.context.saveState.connect(onSaveState);
 
     applyNotebookViewOnlyUI(widget, widget.viewOnly);
     widget.content.viewOnlyChanged.connect((_, viewOnly) => {
@@ -2657,6 +2689,8 @@ function activateNotebookHandler(
     factory.autoStartDefault = settings.get('autoStartDefaultKernel')
       .composite as boolean;
     factory.shutdownOnClose = settings.get('kernelShutdown')
+      .composite as boolean;
+    trimTrailingWhitespaceOnSave = settings.get('trimTrailingWhitespaceOnSave')
       .composite as boolean;
 
     modelFactory.disableDocumentWideUndoRedo = !settings.get(
