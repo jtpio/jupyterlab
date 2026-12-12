@@ -513,6 +513,42 @@ export namespace CodeEditor {
   }
 
   /**
+   * Remove the spaces and tabs at the end of the lines of a text.
+   *
+   * @param sharedModel - The text to trim.
+   * @param editor - An editor of the text. While it has focus, the whitespace
+   * before its cursors is kept, so that the cursors do not move.
+   */
+  export function trimTrailingWhitespace(
+    sharedModel: ISharedText,
+    editor?: IEditor | null
+  ): void {
+    const cursors = editor?.hasFocus()
+      ? editor
+          .getSelections()
+          .map(selection => editor.getOffsetAt(selection.end))
+      : [];
+    // The lookbehind keeps the search linear on long runs of whitespace.
+    const matches = sharedModel.getSource().matchAll(/(?<![ \t])[ \t]+$/gm);
+    const ranges = Array.from(matches, match => ({
+      start: match.index,
+      end: match.index + match[0].length
+    })).filter(
+      ({ start, end }) =>
+        !cursors.some(cursor => cursor > start && cursor <= end)
+    );
+    if (ranges.length === 0) {
+      return;
+    }
+    sharedModel.transact(() => {
+      // Go backwards, so that a removal does not move the ranges left to do.
+      for (const { start, end } of ranges.reverse()) {
+        sharedModel.updateSource(start, end);
+      }
+    });
+  }
+
+  /**
    * A factory used to create a code editor.
    */
   export type Factory = (options: IOptions) => CodeEditor.IEditor;

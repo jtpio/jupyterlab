@@ -5,6 +5,86 @@ import { CodeEditor } from '@jupyterlab/codeeditor';
 import type { ISharedFile, SourceChange } from '@jupyter/ydoc';
 import { YFile } from '@jupyter/ydoc';
 
+/**
+ * Create an editor stub with a cursor at an offset of a one-line text.
+ */
+function createEditor(cursor: number, hasFocus: boolean): CodeEditor.IEditor {
+  const position = { line: 0, column: cursor };
+  return {
+    hasFocus: () => hasFocus,
+    getSelections: () => [{ start: position, end: position, uuid: '' }],
+    getOffsetAt: (position: CodeEditor.IPosition) => position.column
+  } as unknown as CodeEditor.IEditor;
+}
+
+describe('CodeEditor', () => {
+  describe('#trimTrailingWhitespace()', () => {
+    let sharedModel: YFile;
+
+    beforeEach(() => {
+      sharedModel = new YFile();
+    });
+
+    afterEach(() => {
+      sharedModel.dispose();
+    });
+
+    it('should remove the spaces and tabs at the end of the lines', () => {
+      sharedModel.setSource('a = 1  \n\tb = 2\t \n    \n\nc = 3 ');
+      CodeEditor.trimTrailingWhitespace(sharedModel);
+      expect(sharedModel.getSource()).toBe('a = 1\n\tb = 2\n\n\nc = 3');
+    });
+
+    it('should keep the carriage returns', () => {
+      sharedModel.setSource('a = 1  \r\nb = 2');
+      CodeEditor.trimTrailingWhitespace(sharedModel);
+      expect(sharedModel.getSource()).toBe('a = 1\r\nb = 2');
+    });
+
+    it('should remove all the whitespace in one change', () => {
+      sharedModel.setSource('a = 1  \nb = 2  ');
+      let changes = 0;
+      sharedModel.changed.connect((sender, change) => {
+        if (change.sourceChange) {
+          changes++;
+        }
+      });
+      CodeEditor.trimTrailingWhitespace(sharedModel);
+      expect(changes).toBe(1);
+    });
+
+    it('should not change a text without trailing whitespace', () => {
+      sharedModel.setSource('  a = 1\n\nb = 2');
+      let changes = 0;
+      sharedModel.changed.connect((sender, change) => {
+        if (change.sourceChange) {
+          changes++;
+        }
+      });
+      CodeEditor.trimTrailingWhitespace(sharedModel);
+      expect(changes).toBe(0);
+    });
+
+    it('should keep the whitespace before the cursor of a focused editor', () => {
+      sharedModel.setSource('a =  ');
+      CodeEditor.trimTrailingWhitespace(sharedModel, createEditor(4, true));
+      expect(sharedModel.getSource()).toBe('a =  ');
+    });
+
+    it('should remove the whitespace after the cursor of a focused editor', () => {
+      sharedModel.setSource('a =  ');
+      CodeEditor.trimTrailingWhitespace(sharedModel, createEditor(3, true));
+      expect(sharedModel.getSource()).toBe('a =');
+    });
+
+    it('should remove the whitespace before the cursor of an editor without focus', () => {
+      sharedModel.setSource('a =  ');
+      CodeEditor.trimTrailingWhitespace(sharedModel, createEditor(4, false));
+      expect(sharedModel.getSource()).toBe('a =');
+    });
+  });
+});
+
 describe('CodeEditor.Model', () => {
   let model: CodeEditor.Model;
 
