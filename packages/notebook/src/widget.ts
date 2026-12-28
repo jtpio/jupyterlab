@@ -1880,7 +1880,10 @@ export class Notebook extends StaticNotebook {
     // Allow the node to scroll while dragging items.
     this.outerNode.setAttribute('data-lm-dragscroll', 'true');
     this.activeCellChanged.connect(this._updateSelectedCells, this);
-    this.jumped.connect((_, index: number) => (this.activeCellIndex = index));
+    this.jumped.connect((_, index: number) => {
+      this.deselectAll();
+      this.activeCellIndex = index;
+    });
     this.selectionChanged.connect(this._updateSelectedCells, this);
 
     this.addFooter();
@@ -2680,6 +2683,9 @@ export class Notebook extends StaticNotebook {
           }
         }
         break;
+      case 'click':
+        this._evtClickCapture(event as MouseEvent);
+        break;
       case 'mouseup':
         if (event.currentTarget === document) {
           this._evtDocumentMouseup(event as MouseEvent);
@@ -2814,6 +2820,7 @@ export class Notebook extends StaticNotebook {
     node.addEventListener('contextmenu', this, true);
     node.addEventListener('mousedown', this, true);
     node.addEventListener('mousedown', this);
+    node.addEventListener('click', this, true);
     node.addEventListener('keydown', this);
     node.addEventListener('dblclick', this);
 
@@ -2836,6 +2843,7 @@ export class Notebook extends StaticNotebook {
     node.removeEventListener('contextmenu', this, true);
     node.removeEventListener('mousedown', this, true);
     node.removeEventListener('mousedown', this);
+    node.removeEventListener('click', this, true);
     node.removeEventListener('keydown', this);
     node.removeEventListener('dblclick', this);
     node.removeEventListener('focusin', this);
@@ -3429,8 +3437,14 @@ export class Notebook extends StaticNotebook {
       this.mode = 'command';
     }
 
+    // A press on a scrollbar triggers `mousedown` but not `click`, so wait for
+    // the click to deselect the cells.
+    this._deselectOnClick = targetArea === 'notebook' && button === 0;
+
     if (targetArea === 'notebook') {
-      this.deselectAll();
+      if (button === 2) {
+        this.deselectAll();
+      }
     } else if (targetArea === 'prompt' || targetArea === 'cell') {
       if (
         button === 0 &&
@@ -3504,6 +3518,20 @@ export class Notebook extends StaticNotebook {
 
     // If we didn't set focus above, make sure we get focus now.
     this._ensureFocus(true);
+  }
+
+  /**
+   * Handle `click` event in the capture phase for the widget.
+   */
+  private _evtClickCapture(event: MouseEvent): void {
+    // The press before a click on a cell toolbar button does not reset the flag.
+    if (
+      this._deselectOnClick &&
+      this._findCell(event.target as Element) === -1
+    ) {
+      this.deselectAll();
+    }
+    this._deselectOnClick = false;
   }
 
   /**
@@ -3995,6 +4023,7 @@ export class Notebook extends StaticNotebook {
     startingCellIndex: number;
   } | null = null;
   private _mouseMode: 'select' | 'couldDrag' | null = null;
+  private _deselectOnClick = false;
   private _viewOnly = false;
   private _activeCellChanged = new Signal<this, Cell | null>(this);
   private _stateChanged = new Signal<this, IChangedArgs<any>>(this);
